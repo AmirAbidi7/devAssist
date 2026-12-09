@@ -1,0 +1,22 @@
+# secrets
+.env
+backend/.env
+*.env.local
+
+# spec and plans are local-only by request
+spec.md
+plans/
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+*.egg-info/
+
+# local data / outputs
+backend/evals/results/
+*.log
+.DS_Store

@@ -1,0 +1,45 @@
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: devassist
+      POSTGRES_PASSWORD: devassist
+      POSTGRES_DB: devassist
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U devassist -d devassist"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  init:
+    build: ./backend
+    env_file: ./backend/.env
+    environment:
+      DATABASE_URL: postgresql://devassist:devassist@db:5432/devassist
+    command: ["python", "-m", "app.ingest", "./docs"]
+    volumes:
+      - fastembed-cache:/data/fastembed
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build: ./backend
+    env_file: ./backend/.env
+    environment:
+      DATABASE_URL: postgresql://devassist:devassist@db:5432/devassist
+    ports:
+      - "8000:8000"
+    volumes:
+      - fastembed-cache:/data/fastembed
+    depends_on:
+      init:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:
+  fastembed-cache:
