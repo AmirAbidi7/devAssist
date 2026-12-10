@@ -7,13 +7,17 @@ from fastapi import FastAPI, HTTPException, Request
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.errors import GraphRecursionError
 
+from app.agents.clarify import make_clarify_node
 from app.agents.docs import make_docs_node
+from app.agents.draft import make_draft_node
+from app.agents.supervisor import make_supervisor_node
+from app.agents.support import make_support_node, search_duplicate
 from app.config import get_settings
 from app.db import Database, elapsed_ms, record_run
 from app.embeddings import FastEmbedEmbedder
 from app.graph import build_graph
 from app.llm import ModelUnavailable, call_structured, make_chat_model
-from app.models import ChatRequest, ChatResponse, HealthResponse
+from app.models import ChatRequest, ChatResponse, HealthResponse, TicketOut
 from app.retrieval import retrieve_chunks
 
 
@@ -40,14 +44,24 @@ async def lifespan(app: FastAPI):
 
     async with AsyncPostgresSaver.from_conn_string(settings.database_url) as checkpointer:
         await checkpointer.setup()
+        structured = partial(call_structured, primary_model=primary, fallback_model=fallback)
         docs_node = make_docs_node(
             embed_query=embedder.embed_one,
             retrieve=partial(retrieve_chunks, db, threshold=settings.similarity_threshold, limit=4),
-            structured_call=partial(
-                call_structured, primary_model=primary, fallback_model=fallback
-            ),
+            structured_call=structured,
         )
-        app.state.graph = build_graph(docs_node=docs_node, checkpointer=checkpointer)
+        app.state.graph = build_graph(
+            supervisor_node=make_supervisor_node(
+                structured_call=structured, max_chars=settings.message_max_chars
+            ),
+            docs_node=docs_node,
+            clarify_node=make_clarify_node(),
+            support_node=make_support_node(
+                search=partial(search_duplicate, db, threshold=settings.duplicate_threshold)
+            ),
+            draft_node=make_draft_node(structured_call=structured),
+            checkpointer=checkpointer,
+        )
         yield
     await db.close()
 
@@ -87,6 +101,11 @@ async def chat(payload: ChatRequest, request: Request):
         "configurable": {"thread_id": thread_id},
         "recursion_limit": settings.max_graph_steps,
     }
+    # A thread with a pending (not yet approved) or rejected draft also cannot
+    # be reused: one thread, one request.
+    snapshot = await graph.aget_state(config)
+    if snapshot.values.get("status") == "pending_approval":
+        raise HTTPException(status_code=409, detail="thread has a pending ticket draft; start a new thread")
     start = time.perf_counter()
     try:
         result = await graph.ainvoke({"message": message, "thread_id": thread_id}, config)
@@ -94,7 +113,7 @@ async def chat(payload: ChatRequest, request: Request):
         await record_run(
             db,
             thread_id=thread_id,
-            route="docs",
+            route="unknown",
             latency_ms=elapsed_ms(start),
             status="error",
             error=f"graph recursion limit: {exc}",
@@ -104,7 +123,7 @@ async def chat(payload: ChatRequest, request: Request):
         await record_run(
             db,
             thread_id=thread_id,
-            route="docs",
+            route="unknown",
             latency_ms=elapsed_ms(start),
             status="error",
             error=str(exc),
@@ -112,14 +131,32 @@ async def chat(payload: ChatRequest, request: Request):
         raise HTTPException(status_code=503, detail="model unavailable") from exc
 
     route = result.get("route", "docs")
+    status = result.get("status", "answered")
+    run_status = {"answered": "ok"}.get(status, status)
     await record_run(
-        db, thread_id=thread_id, route=route, latency_ms=elapsed_ms(start), status="ok"
+        db, thread_id=thread_id, route=route, latency_ms=elapsed_ms(start), status=run_status
     )
     return ChatResponse(
-        status=result.get("status", "answered"),
+        status=status,
         thread_id=thread_id,
         route=route,
         answer=result.get("answer"),
         sources=result.get("sources", []),
         refused=bool(result.get("refused", False)),
+        draft=result.get("draft"),
+        ticket=result.get("ticket") or result.get("duplicate"),
     )
+
+
+@app.get("/tickets", response_model=list[TicketOut])
+async def list_tickets(request: Request, limit: int = 50):
+    limit = max(1, min(limit, 200))
+    rows = await request.app.state.db.fetchall(
+        "SELECT id, title, description, priority, status, thread_id "
+        "FROM tickets ORDER BY created_at DESC, id DESC LIMIT %s",
+        (limit,),
+    )
+    return [
+        TicketOut(id=r[0], title=r[1], description=r[2], priority=r[3], status=r[4], thread_id=r[5])
+        for r in rows
+    ]

@@ -8,6 +8,15 @@ class ChatRequest(BaseModel):
     thread_id: str | None = None
 
 
+class TicketOut(BaseModel):
+    id: int
+    title: str
+    description: str
+    priority: str
+    status: str
+    thread_id: str
+
+
 class ChatResponse(BaseModel):
     status: str  # answered | pending_approval | duplicate
     thread_id: str
@@ -15,6 +24,8 @@ class ChatResponse(BaseModel):
     answer: str | None = None
     sources: list[str] = []
     refused: bool = False
+    draft: dict | None = None
+    ticket: dict | None = None
 
 
 class HealthResponse(BaseModel):

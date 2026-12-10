@@ -1,0 +1,62 @@
+[
+  {
+    "thread_id": "seed-1",
+    "title": "CLI login loops back to the browser",
+    "description": "Running `devassist login` opens the browser, I approve access, but then it just opens the browser again instead of finishing. It loops forever. This started after I revoked an old session.",
+    "priority": "medium"
+  },
+  {
+    "thread_id": "seed-2",
+    "title": "Deployment times out after 10 minutes",
+    "description": "`devassist deploy` to production gets cancelled after 10 minutes and marked timed out, even though the build itself only takes about 3 minutes locally.",
+    "priority": "high"
+  },
+  {
+    "thread_id": "seed-3",
+    "title": "Webhook deliveries failing with 500 errors",
+    "description": "Our `deployment.succeeded` webhooks keep failing. Your delivery log shows our endpoint returning 500, but the retries also fail for up to a day and we lose the events.",
+    "priority": "high"
+  },
+  {
+    "thread_id": "seed-4",
+    "title": "API key stops working after rotation",
+    "description": "After rotating an API key, deployments using the old key get 401 errors immediately, even though rotation is supposed to have a 24-hour grace period.",
+    "priority": "medium"
+  },
+  {
+    "thread_id": "seed-5",
+    "title": "Environment variable changes not taking effect",
+    "description": "I ran `devassist env set` for production but the app keeps using the old value. I had to redeploy before the new variable was picked up.",
+    "priority": "low"
+  },
+  {
+    "thread_id": "seed-6",
+    "title": "Unexpected 429 rate limit errors",
+    "description": "We are getting 429 responses well below the documented limit for our plan. Our usage stays under 600 requests per minute but requests are throttled anyway.",
+    "priority": "medium"
+  },
+  {
+    "thread_id": "seed-7",
+    "title": "Rollback does not return to previous release",
+    "description": "`devassist rollback` reported success but the app is still serving the broken release. Users still see the new buggy version after rolling back.",
+    "priority": "high"
+  },
+  {
+    "thread_id": "seed-8",
+    "title": "Application logs missing after deploy",
+    "description": "`devassist logs` shows nothing after a successful deployment, even though the app is running and handling requests. Logs appear to be lost.",
+    "priority": "low"
+  },
+  {
+    "thread_id": "seed-9",
+    "title": "Service account token rejected in CI",
+    "description": "Our CI pipeline sets DEVASSIST_TOKEN from a service account, but every deploy fails with 401 unauthorized. It works when I run the same command locally with my personal login.",
+    "priority": "medium"
+  },
+  {
+    "thread_id": "seed-10",
+    "title": "Webhook signature verification always fails",
+    "description": "The X-DevAssist-Signature header never matches the HMAC-SHA256 we compute over the raw body, so we reject every webhook. Something seems wrong with the signing secret or the signed payload.",
+    "priority": "medium"
+  }
+]
