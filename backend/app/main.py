@@ -6,18 +6,27 @@ from functools import partial
 from fastapi import FastAPI, HTTPException, Request
 from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 from langgraph.errors import GraphRecursionError
+from langgraph.types import Command
 
+from app.agents.approval import insert_ticket, make_approval_node
 from app.agents.clarify import make_clarify_node
 from app.agents.docs import make_docs_node
 from app.agents.draft import make_draft_node
 from app.agents.supervisor import make_supervisor_node
-from app.agents.support import make_support_node, search_duplicate
+from app.agents.support import make_support_node, search_duplicate, ticket_to_dict
 from app.config import get_settings
 from app.db import Database, elapsed_ms, record_run
 from app.embeddings import FastEmbedEmbedder
 from app.graph import build_graph
 from app.llm import ModelUnavailable, call_structured, make_chat_model
-from app.models import ChatRequest, ChatResponse, HealthResponse, TicketOut
+from app.models import (
+    ApprovalRequest,
+    ApprovalResponse,
+    ChatRequest,
+    ChatResponse,
+    HealthResponse,
+    TicketOut,
+)
 from app.retrieval import retrieve_chunks
 
 
@@ -60,6 +69,7 @@ async def lifespan(app: FastAPI):
                 search=partial(search_duplicate, db, threshold=settings.duplicate_threshold)
             ),
             draft_node=make_draft_node(structured_call=structured),
+            approval_node=make_approval_node(insert=partial(insert_ticket, db)),
             checkpointer=checkpointer,
         )
         yield
@@ -104,8 +114,8 @@ async def chat(payload: ChatRequest, request: Request):
     # A thread with a pending (not yet approved) or rejected draft also cannot
     # be reused: one thread, one request.
     snapshot = await graph.aget_state(config)
-    if snapshot.values.get("status") == "pending_approval":
-        raise HTTPException(status_code=409, detail="thread has a pending ticket draft; start a new thread")
+    if snapshot.values.get("status") in ("pending_approval", "rejected"):
+        raise HTTPException(status_code=409, detail="thread already used; start a new thread")
     start = time.perf_counter()
     try:
         result = await graph.ainvoke({"message": message, "thread_id": thread_id}, config)
@@ -145,6 +155,82 @@ async def chat(payload: ChatRequest, request: Request):
         refused=bool(result.get("refused", False)),
         draft=result.get("draft"),
         ticket=result.get("ticket") or result.get("duplicate"),
+    )
+
+
+@app.post("/threads/{thread_id}/approval", response_model=ApprovalResponse)
+async def approval(thread_id: str, payload: ApprovalRequest, request: Request):
+    settings = request.app.state.settings
+    db: Database = request.app.state.db
+    graph = request.app.state.graph
+    config = {
+        "configurable": {"thread_id": thread_id},
+        "recursion_limit": settings.max_graph_steps,
+    }
+    start = time.perf_counter()
+
+    # Idempotency first: approving twice returns the same ticket. (Resuming a
+    # finished thread in LangGraph is a silent no-op, so trusting the graph here
+    # would report success while having done nothing.)
+    row = await db.fetchone(
+        "SELECT id, title, description, priority, status, thread_id "
+        "FROM tickets WHERE thread_id = %s",
+        (thread_id,),
+    )
+    if row:
+        return ApprovalResponse(
+            status="approved", thread_id=thread_id, ticket=TicketOut(**ticket_to_dict(row))
+        )
+
+    snapshot = await graph.aget_state(config)
+    if not snapshot.interrupts:
+        raise HTTPException(status_code=409, detail="no pending approval for this thread")
+
+    draft = snapshot.values.get("draft") or {}
+    # Validate BEFORE resuming: a bad edit must leave the interrupt pending so
+    # the reviewer can retry, not consume the resume.
+    if payload.decision == "reject" and payload.edits is not None:
+        raise HTTPException(status_code=422, detail="edits are not allowed with reject")
+    merged = dict(draft)
+    if payload.edits:
+        merged.update({k: v for k, v in payload.edits.model_dump().items() if v is not None})
+    if payload.decision != "reject":
+        if not str(merged.get("title", "")).strip():
+            raise HTTPException(status_code=422, detail="title must not be empty")
+        if not str(merged.get("description", "")).strip():
+            raise HTTPException(status_code=422, detail="description must not be empty")
+        if len(str(merged.get("description", ""))) > 4000:
+            raise HTTPException(status_code=422, detail="description too long")
+        if merged.get("priority") not in ("low", "medium", "high"):
+            raise HTTPException(status_code=422, detail="priority must be low, medium or high")
+
+    resume = {"decision": payload.decision, "ticket": merged}
+    try:
+        result = await graph.ainvoke(Command(resume=resume), config)
+    except Exception as exc:
+        await record_run(
+            db,
+            thread_id=thread_id,
+            route="support",
+            latency_ms=elapsed_ms(start),
+            status="error",
+            error=str(exc),
+        )
+        raise HTTPException(status_code=503, detail="approval failed") from exc
+
+    status = result.get("status", "approved")
+    await record_run(
+        db,
+        thread_id=thread_id,
+        route="support",
+        latency_ms=elapsed_ms(start),
+        status=("rejected" if status == "rejected" else "approved"),
+    )
+    ticket = result.get("ticket")
+    return ApprovalResponse(
+        status=status,
+        thread_id=thread_id,
+        ticket=TicketOut(**ticket) if ticket else None,
     )
 
 

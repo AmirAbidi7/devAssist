@@ -7,6 +7,7 @@ Milestone 2::
                          +- support -+- duplicate -> END
                                      +- draft -----> END
 
+Milestone 3 inserts the approval node (interrupt) after draft.
 """
 
 from typing import TypedDict
@@ -45,6 +46,7 @@ def build_graph(
     clarify_node,
     support_node,
     draft_node,
+    approval_node,
     checkpointer=None,
 ):
     builder = StateGraph(State)
@@ -53,6 +55,7 @@ def build_graph(
     builder.add_node("clarify", clarify_node)
     builder.add_node("support", support_node)
     builder.add_node("draft", draft_node)
+    builder.add_node("approval", approval_node)
 
     builder.add_edge(START, "supervisor")
     builder.add_conditional_edges(
@@ -67,5 +70,6 @@ def build_graph(
         support_route,
         {"duplicate_end": END, "draft": "draft"},
     )
-    builder.add_edge("draft", END)
+    builder.add_edge("draft", "approval")
+    builder.add_edge("approval", END)
     return builder.compile(checkpointer=checkpointer)

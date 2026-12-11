@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 # --- API -----------------------------------------------------------------
@@ -31,6 +33,23 @@ class ChatResponse(BaseModel):
 class HealthResponse(BaseModel):
     status: str
     database: str
+
+
+class TicketEdits(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = Field(default=None, min_length=1, max_length=4000)
+    priority: Literal["low", "medium", "high"] | None = None
+
+
+class ApprovalRequest(BaseModel):
+    decision: Literal["approve", "edit", "reject"]
+    edits: TicketEdits | None = None
+
+
+class ApprovalResponse(BaseModel):
+    status: str  # approved | rejected
+    thread_id: str
+    ticket: TicketOut | None = None
 
 
 # --- structured-output schemas (LLM contracts) ----------------------------
