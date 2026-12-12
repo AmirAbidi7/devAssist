@@ -1,0 +1,30 @@
+{"id": "d01", "message": "How do I rotate an API key?", "expect_route": "docs", "expect_source": "api-keys.md", "expect_refusal": false}
+{"id": "d02", "message": "How long does a session last before I need to sign in again?", "expect_route": "docs", "expect_source": "authentication.md", "expect_refusal": false}
+{"id": "d03", "message": "How do I verify a webhook signature?", "expect_route": "docs", "expect_source": "webhooks.md", "expect_refusal": false}
+{"id": "d04", "message": "How long does DevAssist retry a failing webhook delivery?", "expect_route": "docs", "expect_source": "webhooks.md", "expect_refusal": false}
+{"id": "d05", "message": "How many previous releases can I roll back to?", "expect_route": "docs", "expect_source": "deployments.md", "expect_refusal": false}
+{"id": "d06", "message": "After I set a new environment variable, when does my app pick it up?", "expect_route": "docs", "expect_source": "deployments.md", "expect_refusal": false}
+{"id": "d07", "message": "What does the Retry-After header tell me when I get a 429 response?", "expect_route": "docs", "expect_source": "rate-limits.md", "expect_refusal": false}
+{"id": "d08", "message": "What does devassist logs show by default with --tail?", "expect_route": "docs", "expect_source": "cli.md", "expect_refusal": false}
+{"id": "d09", "message": "Which regions can a workspace be created in?", "expect_route": "docs", "expect_source": "faq.md", "expect_refusal": false}
+{"id": "d10", "message": "Can I use DevAssist in a monorepo?", "expect_route": "docs", "expect_source": "faq.md", "expect_refusal": false}
+{"id": "d11", "message": "What is the maximum number of API keys a workspace can have?", "expect_route": "docs", "expect_refusal": true}
+{"id": "d12", "message": "What is the maximum payload size for a webhook request?", "expect_route": "docs", "expect_refusal": true}
+{"id": "s01", "message": "our deployment webhooks keep failing to deliver", "expect_route": "support", "expect_duplicate_of": "seed-3"}
+{"id": "s02", "message": "deploys keep timing out after ten minutes and getting cancelled", "expect_route": "support", "expect_duplicate_of": "seed-2"}
+{"id": "s03", "message": "devassist login opens the browser on loop and never finishes signing me in", "expect_route": "support", "expect_duplicate_of": "seed-1"}
+{"id": "s04", "message": "CI pipeline gets 401 when deploying with the service account token", "expect_route": "support", "expect_duplicate_of": "seed-9"}
+{"id": "s05", "message": "unexpected 429 rate limit errors even though we stay under 600 requests per minute", "expect_route": "support", "expect_duplicate_of": "seed-6"}
+{"id": "s06", "message": "rollback reported success but the app still runs the broken version", "expect_route": "support", "expect_duplicate_of": "seed-7"}
+{"id": "s07", "message": "the mobile app crashes when I upload a profile picture", "expect_route": "support", "expect_draft": true}
+{"id": "s08", "message": "the search page returns no results even for exact titles", "expect_route": "support", "expect_draft": true}
+{"id": "s09", "message": "enabling dark mode inverts the colors on the dashboard", "expect_route": "support", "expect_draft": true}
+{"id": "s10", "message": "the billing page shows the wrong seat count after removing a user", "expect_route": "support", "expect_draft": true}
+{"id": "s11", "message": "password reset emails never arrive in my inbox", "expect_route": "support", "expect_draft": true}
+{"id": "s12", "message": "two-factor authentication codes arrive expired by the time I enter them", "expect_route": "support", "expect_draft": true}
+{"id": "c01", "message": "help", "expect_route": "clarify"}
+{"id": "c02", "message": "hi there", "expect_route": "clarify"}
+{"id": "c03", "message": "What's the weather today?", "expect_route": "clarify"}
+{"id": "c04", "message": "tell me something interesting", "expect_route": "clarify"}
+{"id": "c05", "message": "asdf qwer zxcv", "expect_route": "clarify"}
+{"id": "c06", "message": "Write me a haiku about autumn", "expect_route": "clarify"}
