@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: devassist
+          POSTGRES_PASSWORD: devassist
+          POSTGRES_DB: devassist_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U devassist -d devassist_test"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      # No GROQ_API_KEY on purpose: any accidental live model call fails fast
+      # instead of silently costing quota. Tests use fake models/embeddings.
+      DATABASE_URL: postgresql://devassist:devassist@localhost:5432/devassist_test
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        run: pip install uv==0.13.15
+      - name: Install Python 3.12 and dependencies
+        run: |
+          uv python install 3.12
+          uv sync --frozen --python 3.12
+      - name: Lint
+        run: |
+          uv run ruff check app tests evals
+          uv run ruff format --check app tests evals
+      - name: Test
+        run: uv run pytest -q
